@@ -15,10 +15,27 @@ class CalisthenicsRepository(private val dao: CalisthenicsDao) {
     }
 
     suspend fun insertProgram(program: Program) = dao.insertProgram(program)
+
+    suspend fun updateProgram(program: Program) = dao.updateProgram(program)
+    
+    suspend fun deleteProgram(program: Program) = dao.deleteProgram(program)
+
+    suspend fun insertExercise(exercise: WorkoutExercise) = dao.insertWorkoutExercise(exercise)
+    
+    suspend fun updateExercise(exercise: WorkoutExercise) = dao.updateWorkoutExercise(exercise)
+    
+    suspend fun deleteExercise(exercise: WorkoutExercise) = dao.deleteWorkoutExercise(exercise)
+    
+    suspend fun updateExercises(exercises: List<WorkoutExercise>) = dao.insertWorkoutExercises(exercises)
     
     fun getExercisesForProgram(programId: Long) = dao.getExercisesForProgram(programId)
 
     fun getLoggedExerciseNames() = dao.getLoggedExerciseNames()
     
     fun getProgressForExercise(exerciseName: String) = dao.getProgressForExercise(exerciseName)
+
+    suspend fun clearHistoryAndStats() {
+        dao.deleteAllWorkoutHistories()
+        dao.deleteAllExerciseLogs()
+    }
 }

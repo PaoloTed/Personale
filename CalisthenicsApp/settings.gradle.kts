@@ -15,3 +15,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "CalisthenicsApp"
 include(":app")
+include(":wear")

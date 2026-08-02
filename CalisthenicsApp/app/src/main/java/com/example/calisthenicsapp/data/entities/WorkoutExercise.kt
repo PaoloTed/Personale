@@ -21,6 +21,8 @@ data class WorkoutExercise(
     val exerciseName: String,
     val sets: Int,
     val repsTarget: Int,
-    val weightTarget: Float,
-    val restTimeSeconds: Int
+    val weightTarget: Float = 0f,
+    val restTimeSeconds: Int = 90,
+    val orderIndex: Int = 0,
+    val muscleGroup: String = "Altro"
 )

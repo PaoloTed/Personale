@@ -1,6 +1,7 @@
 package com.example.calisthenicsapp.data.dao
 
 import androidx.room.Dao
+import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -28,18 +29,51 @@ interface CalisthenicsDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertWorkoutExercises(exercises: List<WorkoutExercise>)
     
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertWorkoutExercise(exercise: WorkoutExercise)
+    
     @Update
     suspend fun updateWorkoutExercise(exercise: WorkoutExercise)
 
-    @Query("SELECT * FROM workout_exercises WHERE programId = :programId")
+    @Query("SELECT * FROM workout_exercises WHERE programId = :programId ORDER BY orderIndex ASC")
     fun getExercisesForProgram(programId: Long): Flow<List<WorkoutExercise>>
+    
+    @Query("SELECT * FROM workout_exercises WHERE programId = :programId ORDER BY orderIndex ASC")
+    suspend fun getExercisesForProgramSync(programId: Long): List<WorkoutExercise>
+    
+    @Delete
+    suspend fun deleteProgram(program: Program)
+    
+    @Update
+    suspend fun updateProgram(program: Program)
+    
+    @Delete
+    suspend fun deleteWorkoutExercise(exercise: WorkoutExercise)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertWorkoutHistory(history: WorkoutHistory): Long
+    
+    @Query("UPDATE workout_history SET durationSeconds = :duration, notes = :notes WHERE id = :id")
+    suspend fun updateWorkoutHistoryDetails(id: Long, duration: Long, notes: String?)
+    
+    @Query("SELECT * FROM workout_history ORDER BY date DESC")
+    fun getAllWorkoutHistories(): Flow<List<WorkoutHistory>>
+
+    @Query("SELECT * FROM workout_history ORDER BY date DESC")
+    suspend fun getAllWorkoutHistoriesSync(): List<WorkoutHistory>
+
+    @Query("DELETE FROM workout_history")
+    suspend fun deleteAllWorkoutHistories()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertExerciseLog(log: ExerciseLog): Long
     
+    @Query("SELECT * FROM exercise_logs")
+    suspend fun getAllExerciseLogsSync(): List<ExerciseLog>
+
+    @Query("DELETE FROM exercise_logs")
+    suspend fun deleteAllExerciseLogs()
+
     @Query("SELECT * FROM exercise_logs WHERE workoutHistoryId = :historyId")
     suspend fun getLogsForHistory(historyId: Long): List<ExerciseLog>
 
@@ -55,4 +89,10 @@ interface CalisthenicsDao {
 
     @Query("SELECT DISTINCT exerciseNameSnapshot FROM exercise_logs")
     fun getLoggedExerciseNames(): Flow<List<String>>
+
+    @Query("DELETE FROM workout_history")
+    suspend fun clearAllHistory()
+
+    @Query("DELETE FROM exercise_logs")
+    suspend fun clearAllLogs()
 }

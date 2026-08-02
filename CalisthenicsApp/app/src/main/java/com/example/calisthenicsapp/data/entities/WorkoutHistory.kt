@@ -9,5 +9,6 @@ data class WorkoutHistory(
     val programId: Long,
     val programNameSnapshot: String,
     val date: Long = System.currentTimeMillis(),
-    val durationSeconds: Long = 0
+    val durationSeconds: Long = 0,
+    val notes: String? = null
 )

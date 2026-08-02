@@ -28,5 +28,6 @@ data class ExerciseLog(
     val exerciseNameSnapshot: String,
     val setNumber: Int,
     val repsDone: Int,
-    val weightUsed: Float
+    val weightUsed: Float,
+    val muscleGroupSnapshot: String = "Altro"
 )
