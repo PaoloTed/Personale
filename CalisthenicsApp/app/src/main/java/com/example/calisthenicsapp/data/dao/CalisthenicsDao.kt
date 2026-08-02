@@ -8,6 +8,12 @@ import androidx.room.Update
 import com.example.calisthenicsapp.data.entities.*
 import kotlinx.coroutines.flow.Flow
 
+data class ExerciseProgress(
+    val date: Long,
+    val maxReps: Int,
+    val maxWeight: Float
+)
+
 @Dao
 interface CalisthenicsDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -36,4 +42,17 @@ interface CalisthenicsDao {
     
     @Query("SELECT * FROM exercise_logs WHERE workoutHistoryId = :historyId")
     suspend fun getLogsForHistory(historyId: Long): List<ExerciseLog>
+
+    @Query("""
+        SELECT h.date, MAX(l.repsDone) as maxReps, MAX(l.weightUsed) as maxWeight 
+        FROM exercise_logs l 
+        INNER JOIN workout_history h ON l.workoutHistoryId = h.id 
+        WHERE l.exerciseNameSnapshot = :exerciseName 
+        GROUP BY h.date 
+        ORDER BY h.date ASC
+    """)
+    fun getProgressForExercise(exerciseName: String): Flow<List<ExerciseProgress>>
+
+    @Query("SELECT DISTINCT exerciseNameSnapshot FROM exercise_logs")
+    fun getLoggedExerciseNames(): Flow<List<String>>
 }

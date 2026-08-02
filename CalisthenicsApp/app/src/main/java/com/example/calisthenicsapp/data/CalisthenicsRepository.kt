@@ -17,4 +17,8 @@ class CalisthenicsRepository(private val dao: CalisthenicsDao) {
     suspend fun insertProgram(program: Program) = dao.insertProgram(program)
     
     fun getExercisesForProgram(programId: Long) = dao.getExercisesForProgram(programId)
+
+    fun getLoggedExerciseNames() = dao.getLoggedExerciseNames()
+    
+    fun getProgressForExercise(exerciseName: String) = dao.getProgressForExercise(exerciseName)
 }

@@ -8,7 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.calisthenicsapp.ui.programs.ProgramsListScreen
+import com.example.calisthenicsapp.ui.navigation.AppNavigation
 import com.example.calisthenicsapp.viewmodel.CalisthenicsViewModel
 
 class MainActivity : ComponentActivity() {
@@ -21,12 +21,7 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     val viewModel: CalisthenicsViewModel = viewModel()
-                    ProgramsListScreen(
-                        viewModel = viewModel,
-                        onProgramClick = { program -> 
-                            // TODO: Naviga ai dettagli
-                        }
-                    )
+                    AppNavigation(viewModel = viewModel)
                 }
             }
         }

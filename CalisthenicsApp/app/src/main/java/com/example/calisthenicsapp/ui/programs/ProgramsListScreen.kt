@@ -22,7 +22,8 @@ import com.example.calisthenicsapp.viewmodel.CalisthenicsViewModel
 @Composable
 fun ProgramsListScreen(
     viewModel: CalisthenicsViewModel,
-    onProgramClick: (Program) -> Unit
+    onProgramClick: (Program) -> Unit,
+    onNavigateToStats: () -> Unit
 ) {
     val programs by viewModel.programs.collectAsState()
     
@@ -37,6 +38,9 @@ fun ProgramsListScreen(
             TopAppBar(
                 title = { Text("I Miei Programmi") },
                 actions = {
+                    TextButton(onClick = onNavigateToStats) {
+                        Text("Stats")
+                    }
                     Button(onClick = { 
                         csvPickerLauncher.launch(arrayOf("text/csv", "text/comma-separated-values")) 
                     }) {
