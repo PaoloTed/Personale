@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
     // Stati condivisi (ideale in un ViewModel, per semplicità qui)
     private var isTimerActive by mutableStateOf(false)
     private var currentExercise by mutableStateOf("Nessun esercizio attivo")
+    var currentNotes by mutableStateOf("")
     private var targetReps by mutableStateOf(0)
     
     // Per gestire il cambio reps sul watch
@@ -60,6 +61,7 @@ class MainActivity : ComponentActivity() {
                         repsDone = targetReps
                         currentSet = parts.getOrNull(2)?.toIntOrNull() ?: 1
                         totalSets = parts.getOrNull(3)?.toIntOrNull() ?: 1
+                        currentNotes = parts.getOrNull(4)?.let { String(android.util.Base64.decode(it, android.util.Base64.DEFAULT)) } ?: ""
                     }
                 }
                 "/calisthenics/start_timer" -> {
@@ -92,6 +94,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             WearApp(
                 isTimerActive = isTimerActive,
+                currentNotes = currentNotes,
                 currentExercise = currentExercise,
                 repsDone = repsDone,
                 currentSet = currentSet,
@@ -103,6 +106,12 @@ class MainActivity : ComponentActivity() {
                 onTimerAdjust = { sendTimerAdjust(it) },
                 onProgramSelected = { id ->
                     sendMessageToPhone("/calisthenics/start_program", id.toString().toByteArray(StandardCharsets.UTF_8))
+                },
+                onWorkoutFinished = { save ->
+                    val payload = if (save) "yes" else "no"
+                    sendMessageToPhone("/calisthenics/finish_workout", payload.toByteArray(StandardCharsets.UTF_8))
+                    currentExercise = "Nessun esercizio attivo"
+                    sendMessageToPhone("/calisthenics/request_programs", ByteArray(0))
                 }
             )
         }
@@ -118,6 +127,7 @@ class MainActivity : ComponentActivity() {
         val data = "$reps|0.0".toByteArray(StandardCharsets.UTF_8)
         sendMessageToPhone("/calisthenics/set_completed", data)
         // Simuliamo l'avvio del timer locale in attesa che il telefono confermi
+        nextActionText = "Caricamento..."
         isTimerActive = true
     }
     
@@ -159,6 +169,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun WearApp(
     isTimerActive: Boolean,
+    currentNotes: String,
     currentExercise: String,
     repsDone: Int,
     currentSet: Int,
@@ -168,12 +179,48 @@ fun WearApp(
     onRepsChanged: (Int) -> Unit,
     onSetCompleted: () -> Unit,
     onTimerAdjust: (Int) -> Unit,
-    onProgramSelected: (Long) -> Unit
+    onProgramSelected: (Long) -> Unit,
+    onWorkoutFinished: (Boolean) -> Unit
 ) {
-    val DarkBackground = Color(0xFF121212)
+    val DarkBackground = Color.Black
     val NeonLime = Color(0xFFD4FF32)
     val TextWhite = Color(0xFFFFFFFF)
     val context = LocalContext.current
+
+    var showNotesDialog by remember { mutableStateOf(false) }
+
+    if (showNotesDialog) {
+        androidx.wear.compose.material.dialog.Dialog(
+            showDialog = showNotesDialog,
+            onDismissRequest = { showNotesDialog = false }
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(DarkBackground)
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Text("Note", color = NeonLime, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(currentNotes, color = TextWhite, fontSize = 12.sp, textAlign = TextAlign.Center)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Button(
+                        onClick = { showNotesDialog = false },
+                        colors = ButtonDefaults.buttonColors(backgroundColor = Color.DarkGray)
+                    ) {
+                        Text("Chiudi", color = TextWhite, fontSize = 10.sp)
+                    }
+                }
+            }
+        }
+    }
+
 
     Box(
         modifier = Modifier
@@ -191,10 +238,13 @@ fun WearApp(
                 Spacer(modifier = Modifier.height(4.dp))
                 if (nextActionText.isNotEmpty()) {
                     Text(
-                        text = nextActionText, 
-                        color = Color.LightGray, 
+                        text = "Prossimo:\n$nextActionText", 
+                        color = Color.White, 
                         fontSize = 12.sp,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = 16.sp,
+                        maxLines = 4
                     )
                 }
                 Spacer(modifier = Modifier.height(16.dp))
@@ -244,29 +294,30 @@ fun WearApp(
                 modifier = Modifier.padding(16.dp).fillMaxSize()
             ) {
                 Text(
-                    text = "Allenamento Completato!",
+                    text = "Allenamento Completato!\nVuoi salvarlo?",
                     color = NeonLime,
-                    fontSize = 16.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(16.dp))
-                Button(
-                    onClick = {
-                        // Invia messaggio al telefono
-                        val nodeClient = Wearable.getNodeClient(context)
-                        nodeClient.connectedNodes.addOnSuccessListener { nodes ->
-                            nodes.forEach { node ->
-                                Wearable.getMessageClient(context).sendMessage(node.id, "/calisthenics/finish_workout", ByteArray(0))
-                            }
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(backgroundColor = NeonLime, contentColor = DarkBackground),
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Termina", fontWeight = FontWeight.Bold)
-                }
-            }
+                    Button(
+                        onClick = { onWorkoutFinished(true) },
+                        colors = ButtonDefaults.buttonColors(backgroundColor = NeonLime, contentColor = DarkBackground)
+                    ) {
+                        Text("Si", fontWeight = FontWeight.Bold)
+                    }
+                    Button(
+                        onClick = { onWorkoutFinished(false) },
+                        colors = ButtonDefaults.buttonColors(backgroundColor = Color.Red, contentColor = Color.White)
+                    ) {
+                        Text("No", fontWeight = FontWeight.Bold)
+                    }
+                }            }
         } else {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -287,6 +338,16 @@ fun WearApp(
                     textAlign = TextAlign.Center,
                     maxLines = 1
                 )
+                if (currentNotes.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    androidx.wear.compose.material.Button(
+                        onClick = { showNotesDialog = true },
+                        modifier = Modifier.height(24.dp),
+                        colors = ButtonDefaults.buttonColors(backgroundColor = Color.DarkGray)
+                    ) {
+                        Text("Note", color = NeonLime, fontSize = 12.sp)
+                    }
+                }
                 Spacer(modifier = Modifier.height(4.dp))
                 
                 Row(verticalAlignment = Alignment.CenterVertically) {

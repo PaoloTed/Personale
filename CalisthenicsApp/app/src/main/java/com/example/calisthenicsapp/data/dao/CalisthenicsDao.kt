@@ -9,6 +9,11 @@ import androidx.room.Update
 import com.example.calisthenicsapp.data.entities.*
 import kotlinx.coroutines.flow.Flow
 
+data class ProgramLastWorkout(
+    val programId: Long,
+    val lastDate: Long
+)
+
 data class ExerciseProgress(
     val date: Long,
     val maxReps: Int,
@@ -59,11 +64,17 @@ interface CalisthenicsDao {
     @Query("SELECT * FROM workout_history ORDER BY date DESC")
     fun getAllWorkoutHistories(): Flow<List<WorkoutHistory>>
 
+    @Query("SELECT programId, MAX(date) as lastDate FROM workout_history GROUP BY programId")
+    fun getLastWorkoutDates(): Flow<List<ProgramLastWorkout>>
+
     @Query("SELECT * FROM workout_history ORDER BY date DESC")
     suspend fun getAllWorkoutHistoriesSync(): List<WorkoutHistory>
 
     @Query("DELETE FROM workout_history")
     suspend fun deleteAllWorkoutHistories()
+    
+    @Query("DELETE FROM workout_history WHERE id = :id")
+    suspend fun deleteWorkoutHistoryById(id: Long)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertExerciseLog(log: ExerciseLog): Long
@@ -95,4 +106,17 @@ interface CalisthenicsDao {
 
     @Query("DELETE FROM exercise_logs")
     suspend fun clearAllLogs()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSavedExercise(exercise: com.example.calisthenicsapp.data.entities.SavedExercise)
+
+    @Update
+    suspend fun updateSavedExercise(exercise: com.example.calisthenicsapp.data.entities.SavedExercise)
+
+    @Query("SELECT * FROM saved_exercises ORDER BY name ASC")
+    fun getAllSavedExercises(): Flow<List<com.example.calisthenicsapp.data.entities.SavedExercise>>
+
+    @Query("SELECT * FROM saved_exercises WHERE name = :name LIMIT 1")
+    fun getSavedExerciseByName(name: String): Flow<com.example.calisthenicsapp.data.entities.SavedExercise?>
+
 }

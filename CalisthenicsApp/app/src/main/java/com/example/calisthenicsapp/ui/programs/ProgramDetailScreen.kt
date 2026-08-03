@@ -18,6 +18,15 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
+
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.IconButton
+import com.example.calisthenicsapp.ui.components.RadarChart
+import com.example.calisthenicsapp.data.entities.SavedExercise
+
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +56,7 @@ fun ProgramDetailScreen(
     onStartWorkout: () -> Unit
 ) {
     val exercisesFlow by viewModel.getExercisesForProgram(programId).collectAsState(initial = emptyList())
+    val savedExercises by viewModel.savedExercises.collectAsState()
     
     // Local state for drag and drop
     var exercises by remember { mutableStateOf(exercisesFlow) }
@@ -69,26 +79,28 @@ fun ProgramDetailScreen(
     if (showAddExerciseDialog || exerciseToEdit != null) {
         AddExerciseDialog(
             initialExercise = exerciseToEdit,
+            savedExercises = savedExercises,
             onDismiss = { 
                 showAddExerciseDialog = false 
                 exerciseToEdit = null
             },
-            onConfirm = { name, sets, reps, weight, rest, muscleGroup ->
+            onConfirm = { name, sets, reps, weight, rest, muscleGroup, notes ->
                 if (exerciseToEdit != null) {
                     viewModel.updateExercise(exerciseToEdit!!.copy(
                         exerciseName = name, sets = sets, repsTarget = reps, 
                         weightTarget = weight, restTimeSeconds = rest,
-                        muscleGroup = muscleGroup
+                        muscleGroup = muscleGroup, notes = notes
                     ))
                 } else {
                     viewModel.addExerciseToProgram(
                         programId, name, sets, reps, weight, rest, 
-                        orderIndex = exercises.size, muscleGroup = muscleGroup
+                        orderIndex = exercises.size, muscleGroup = muscleGroup, notes = notes
                     )
                 }
                 showAddExerciseDialog = false
                 exerciseToEdit = null
-            }
+            },
+            onSaveExercise = { n, mg, notes -> viewModel.insertSavedExercise(n, mg, notes) }
         )
     }
 
@@ -133,6 +145,24 @@ fun ProgramDetailScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // Radar Chart
+                if (exercises.isNotEmpty()) {
+                    item {
+                        val muscleData = exercises.groupBy { it.muscleGroup }
+                                                  .mapValues { it.value.size.toFloat() }
+                        // Ensure all basic groups are present even if 0
+                        val allGroups = listOf("Petto", "Dorso", "Spalle", "Bicipiti", "Tricipiti", "Addome", "Gambe", "Skill", "Cardio", "Altro")
+                        val fullData = allGroups.associateWith { muscleData[it] ?: 0f }
+                        val maxVal = fullData.values.maxOrNull()?.coerceAtLeast(1f) ?: 1f
+                        
+                        RadarChart(
+                            data = fullData,
+                            modifier = Modifier.fillMaxWidth().height(250.dp),
+                            maxValue = maxVal
+                        )
+                    }
+                }
+                
                 itemsIndexed(exercises, key = { _, ex -> ex.id }) { index, exercise ->
                     val dismissState = rememberDismissState(
                         confirmValueChange = { dismissValue ->
@@ -323,8 +353,10 @@ fun InfoBadge(label: String, value: String) {
 @Composable
 fun AddExerciseDialog(
     initialExercise: WorkoutExercise? = null,
+    savedExercises: List<SavedExercise>,
     onDismiss: () -> Unit, 
-    onConfirm: (name: String, sets: Int, reps: Int, weight: Float, rest: Int, muscleGroup: String) -> Unit
+    onConfirm: (name: String, sets: Int, reps: Int, weight: Float, rest: Int, muscleGroup: String, notes: String) -> Unit,
+    onSaveExercise: (String, String, String) -> Unit
 ) {
     var name by remember { mutableStateOf(initialExercise?.exerciseName ?: "") }
     var sets by remember { mutableStateOf(initialExercise?.sets?.toString() ?: "3") }
@@ -332,6 +364,7 @@ fun AddExerciseDialog(
     var weight by remember { mutableStateOf(initialExercise?.weightTarget?.toString() ?: "0.0") }
     var rest by remember { mutableStateOf(initialExercise?.restTimeSeconds?.toString() ?: "90") }
     var muscleGroup by remember { mutableStateOf(initialExercise?.muscleGroup ?: "Altro") }
+    var notes by remember { mutableStateOf(initialExercise?.notes ?: "") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -341,7 +374,59 @@ fun AddExerciseDialog(
         title = { Text(if (initialExercise == null) "Aggiungi Esercizio" else "Modifica Esercizio") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                CustomTextField("Nome Esercizio", name) { name = it }
+                var expanded by remember { mutableStateOf(false) }
+                ExposedDropdownMenuBox(
+                    expanded = expanded,
+                    onExpandedChange = { expanded = !expanded }
+                ) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { 
+                            name = it
+                            expanded = true
+                        },
+                        label = { Text("Nome Esercizio", color = TextGray) },
+                        modifier = Modifier.fillMaxWidth().menuAnchor(),
+                        colors = TextFieldDefaults.outlinedTextFieldColors(
+                            focusedBorderColor = NeonLime,
+                            unfocusedBorderColor = TextGray,
+                            focusedTextColor = TextWhite,
+                            unfocusedTextColor = TextWhite
+                        ),
+                        trailingIcon = {
+                            val isExisting = savedExercises.any { it.name.equals(name, ignoreCase = true) }
+                            if (name.isNotBlank() && !isExisting) {
+                                IconButton(onClick = { 
+                                    onSaveExercise(name, muscleGroup, notes)
+                                    expanded = false
+                                }) {
+                                    Icon(Icons.Default.Add, contentDescription = "Salva", tint = NeonLime)
+                                }
+                            } else {
+                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+                            }
+                        }
+                    )
+                    val filtered = savedExercises.filter { it.name.contains(name, ignoreCase = true) }
+                    if (filtered.isNotEmpty()) {
+                        ExposedDropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = { expanded = false }
+                        ) {
+                            filtered.forEach { savedEx ->
+                                DropdownMenuItem(
+                                    text = { Text(savedEx.name) },
+                                    onClick = {
+                                        name = savedEx.name
+                                        muscleGroup = savedEx.muscleGroup
+                                        notes = savedEx.notes
+                                        expanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CustomTextField("Serie", sets, Modifier.weight(1f), true) { sets = it }
                     CustomTextField("Ripetizioni", reps, Modifier.weight(1f), true) { reps = it }
@@ -351,8 +436,21 @@ fun AddExerciseDialog(
                     CustomTextField("Recupero (s)", rest, Modifier.weight(1f), true) { rest = it }
                 }
                 
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("Nota (opzionale)", color = TextGray) },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = NeonLime,
+                        unfocusedBorderColor = TextGray,
+                        focusedTextColor = TextWhite,
+                        unfocusedTextColor = TextWhite
+                    )
+                )
+                Spacer(modifier = Modifier.height(8.dp))
                 Text("Gruppo Muscolare", color = TextWhite, fontSize = 14.sp)
-                val muscleGroups = listOf("Push", "Pull", "Core", "Legs", "Cardio", "Altro")
+                val muscleGroups = listOf("Petto", "Dorso", "Spalle", "Bicipiti", "Tricipiti", "Addome", "Gambe", "Skill", "Cardio", "Altro")
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(muscleGroups) { group ->
                         val isSelected = group == muscleGroup
@@ -376,7 +474,10 @@ fun AddExerciseDialog(
                     val r = reps.toIntOrNull() ?: 10
                     val w = weight.toFloatOrNull() ?: 0f
                     val re = rest.toIntOrNull() ?: 90
-                    if(name.isNotBlank()) onConfirm(name, s, r, w, re, muscleGroup) 
+                    if(name.isNotBlank()) {
+                        onSaveExercise(name, muscleGroup, notes)
+                        onConfirm(name, s, r, w, re, muscleGroup, notes)
+                    } 
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = NeonLime, contentColor = DarkBackground)
             ) {

@@ -73,6 +73,12 @@ fun WorkoutScreen(
     val currentSetIndex by viewModel.currentSetIndex.collectAsState()
     val nextActionText by viewModel.nextActionText.collectAsState()
 
+    LaunchedEffect(nextActionText) {
+        if (nextActionText == "Allenamento Completato!") {
+            showFinishDialog = true
+        }
+    }
+
     Scaffold(
         containerColor = DarkBackground,
         topBar = {
@@ -95,15 +101,17 @@ fun WorkoutScreen(
             AlertDialog(
                 onDismissRequest = { showFinishDialog = false },
                 containerColor = CardBackground,
-                title = { Text("Fine Allenamento", color = TextWhite) },
+                title = { Text("Allenamento completato!", color = TextWhite) },
                 text = {
                     Column {
-                        Text("Vuoi aggiungere delle note per questo allenamento?", color = TextGray)
+                        Text("Vuoi salvarlo?", color = TextWhite, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text("Aggiungi delle note (opzionale):", color = TextGray)
                         Spacer(modifier = Modifier.height(8.dp))
                         OutlinedTextField(
                             value = notesText,
                             onValueChange = { notesText = it },
-                            placeholder = { Text("Es. Ottime sensazioni sui pull up") },
+                            placeholder = { Text("Es. Ottime sensazioni...") },
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = TextWhite,
                                 unfocusedTextColor = TextWhite,
@@ -120,12 +128,16 @@ fun WorkoutScreen(
                         showFinishDialog = false
                         onFinish()
                     }) {
-                        Text("Salva e Termina", color = NeonLime)
+                        Text("Si", color = NeonLime, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showFinishDialog = false }) {
-                        Text("Annulla", color = TextGray)
+                    TextButton(onClick = { 
+                        viewModel.discardWorkout()
+                        showFinishDialog = false
+                        onFinish()
+                    }) {
+                        Text("No", color = androidx.compose.ui.graphics.Color.Red, fontWeight = FontWeight.Bold)
                     }
                 }
             )
@@ -157,7 +169,7 @@ fun WorkoutScreen(
                                 weightUsed = weight,
                                 onTargetUpdated = { }
                             )
-                            viewModel.setTimer(exercise.restTimeSeconds)
+                            // Timer is now handled automatically by logSet
                         }
                     )
                 }
@@ -255,6 +267,15 @@ fun ActiveExerciseCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (isCompleted) TextGray else DarkBackground.copy(alpha = 0.8f)
             )
+            if (exercise.notes.isNotBlank()) {
+                Text(
+                    text = "Nota: ${exercise.notes}",
+                    color = if (isCompleted) TextGray else DarkBackground.copy(alpha = 0.9f),
+                    fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
             
             Spacer(modifier = Modifier.height(12.dp))
             

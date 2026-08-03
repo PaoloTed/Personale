@@ -51,6 +51,9 @@ fun StatisticsScreen(
         }
     }
 
+    val savedExercises by viewModel.savedExercises.collectAsState()
+    val savedExercise = savedExercises.find { it.name == selectedExercise }
+    
     val progress = selectedExercise?.let { 
         viewModel.getProgressForExercise(it).collectAsState(initial = emptyList()).value 
     } ?: emptyList()
@@ -109,7 +112,10 @@ fun StatisticsScreen(
                     }
                     
                     Spacer(modifier = Modifier.height(16.dp))
-                    
+                    if (savedExercise?.notes?.isNotBlank() == true) {
+                        Text("Nota: ${savedExercise!!.notes}", color = NeonLime, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
                     if (progress.isNotEmpty()) {
                         Card(
                             modifier = Modifier.fillMaxWidth(),

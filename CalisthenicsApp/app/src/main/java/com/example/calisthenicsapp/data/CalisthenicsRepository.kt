@@ -1,6 +1,7 @@
 package com.example.calisthenicsapp.data
 
 import com.example.calisthenicsapp.data.dao.CalisthenicsDao
+import com.example.calisthenicsapp.data.dao.ProgramLastWorkout
 import com.example.calisthenicsapp.data.entities.Program
 import com.example.calisthenicsapp.data.entities.WorkoutExercise
 import kotlinx.coroutines.flow.Flow
@@ -38,4 +39,11 @@ class CalisthenicsRepository(private val dao: CalisthenicsDao) {
         dao.deleteAllWorkoutHistories()
         dao.deleteAllExerciseLogs()
     }
+
+    val allSavedExercises: Flow<List<com.example.calisthenicsapp.data.entities.SavedExercise>> = dao.getAllSavedExercises()
+
+    suspend fun insertSavedExercise(exercise: com.example.calisthenicsapp.data.entities.SavedExercise) = dao.insertSavedExercise(exercise)
+    suspend fun updateSavedExercise(exercise: com.example.calisthenicsapp.data.entities.SavedExercise) = dao.updateSavedExercise(exercise)
+    fun getSavedExerciseByName(name: String) = dao.getSavedExerciseByName(name)
+    fun getLastWorkoutDates(): kotlinx.coroutines.flow.Flow<List<com.example.calisthenicsapp.data.dao.ProgramLastWorkout>> = dao.getLastWorkoutDates()
 }

@@ -30,6 +30,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -57,6 +58,15 @@ class CalisthenicsViewModel(application: Application) : AndroidViewModel(applica
     val weatherState: StateFlow<com.example.calisthenicsapp.data.WeatherState> = _weatherState.asStateFlow()
     
     private val _wearConnectedNodes = MutableStateFlow<List<String>>(emptyList())
+
+    val savedExercises: StateFlow<List<com.example.calisthenicsapp.data.entities.SavedExercise>> = repository.allSavedExercises.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    
+    fun getSavedExerciseByName(name: String): Flow<com.example.calisthenicsapp.data.entities.SavedExercise?> {
+        return repository.getSavedExerciseByName(name)
+    }
+    val lastWorkoutDates: StateFlow<Map<Long, Long>> = repository.getLastWorkoutDates()
+        .map { list -> list.associate { it.programId to it.lastDate } }
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyMap())
 
     val programs: StateFlow<List<Program>> = repository.allPrograms
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
@@ -109,14 +119,43 @@ class CalisthenicsViewModel(application: Application) : AndroidViewModel(applica
                     val reps = parts[0].toIntOrNull() ?: 0
                     val weight = parts[1].toFloatOrNull() ?: 0f
                     _currentExercise.value?.let { ex ->
-                        logSet(ex, 1 /* setNumber mockato per ora */, reps, weight) {}
-                        setTimer(ex.restTimeSeconds)
+                        logSet(ex, _currentSetIndex.value, reps, weight) {}
                     }
                 }
             }
             "/calisthenics/adjust_timer" -> {
                 val delta = payload.toIntOrNull() ?: 0
                 adjustTimer(delta)
+            }
+            "/calisthenics/request_programs" -> {
+                viewModelScope.launch {
+                    val programsList = programs.value
+                    if (programsList.isNotEmpty()) {
+                        val payloadStr = programsList.joinToString("|") { "${it.id}:${it.name}" }
+                        sendToWear("/calisthenics/programs_list", payloadStr)
+                    }
+                }
+            }
+            "/calisthenics/start_program" -> {
+                val programId = payload.toLongOrNull() ?: -1L
+                if (programId != -1L) {
+                    viewModelScope.launch {
+                        val program = programs.value.find { it.id == programId }
+                        if (program != null) {
+                            startWorkoutSession(program)
+                        }
+                    }
+                }
+            }
+            "/calisthenics/finish_workout" -> {
+                val save = payload == "yes"
+                viewModelScope.launch {
+                    if (save) {
+                        finishWorkout()
+                    } else {
+                        discardWorkout()
+                    }
+                }
             }
         }
     }
@@ -279,7 +318,19 @@ class CalisthenicsViewModel(application: Application) : AndroidViewModel(applica
             _activeProgramId.value = null
             stopTimer()
             currentWorkoutHistoryId = -1L
-            sendToWear("/calisthenics/start_exercise", "Finito!|0")
+            sendToWear("/calisthenics/start_exercise", "Nessun esercizio attivo|0")
+        }
+    }
+
+    fun discardWorkout() {
+        viewModelScope.launch {
+            if (currentWorkoutHistoryId != -1L) {
+                dao.deleteWorkoutHistoryById(currentWorkoutHistoryId)
+            }
+            _activeProgramId.value = null
+            stopTimer()
+            currentWorkoutHistoryId = -1L
+            sendToWear("/calisthenics/start_exercise", "Nessun esercizio attivo|0")
         }
     }
     
@@ -287,7 +338,9 @@ class CalisthenicsViewModel(application: Application) : AndroidViewModel(applica
         _currentExercise.value = exercise
         val currentSet = _currentSetIndex.value
         val totalSets = exercise.sets
-        sendToWear("/calisthenics/start_exercise", "${exercise.exerciseName}|${exercise.repsTarget}|$currentSet|$totalSets")
+        val actualNotes = savedExercises.value.find { it.name == exercise.exerciseName }?.notes?.takeIf { it.isNotBlank() } ?: exercise.notes
+        val notesBase64 = android.util.Base64.encodeToString(actualNotes.toByteArray(), android.util.Base64.NO_WRAP)
+        sendToWear("/calisthenics/start_exercise", "${exercise.exerciseName}|${exercise.repsTarget}|$currentSet|$totalSets|$notesBase64")
     }
 
     // Health Connect API
@@ -363,6 +416,7 @@ class CalisthenicsViewModel(application: Application) : AndroidViewModel(applica
         _nextActionText.value = "Inizio Allenamento"
         if (exercises.isNotEmpty()) {
             _currentExercise.value = exercises.first()
+            setCurrentExerciseForWear(exercises.first())
         }
         
         return currentWorkoutHistoryId
@@ -383,16 +437,18 @@ class CalisthenicsViewModel(application: Application) : AndroidViewModel(applica
                     _currentExerciseIndex.value = nextIndex
                     _currentSetIndex.value = 1
                     _currentExercise.value = nextEx
-                    _nextActionText.value = "Serie 1 di ${nextEx.sets} di ${nextEx.exerciseName}"
+                    _nextActionText.value = "Serie 1 di ${nextEx.sets} di ${nextEx.exerciseName}\nTarget: ${nextEx.repsTarget} reps"
                     setCurrentExerciseForWear(nextEx)
                 } else {
                     _nextActionText.value = "Allenamento Completato!"
+                    sendToWear("/calisthenics/start_exercise", "Finito!|0|0|0|")
+                    sendToWear("/calisthenics/stop_timer", "")
                 }
             } else {
                 _currentExerciseIndex.value = currentIndex
                 _currentSetIndex.value = completedSetNumber + 1
                 _currentExercise.value = currentEx
-                _nextActionText.value = "Serie ${completedSetNumber + 1} di ${currentEx.sets} di ${currentEx.exerciseName}"
+                _nextActionText.value = "Serie ${completedSetNumber + 1} di ${currentEx.sets} di ${currentEx.exerciseName}\nTarget: ${currentEx.repsTarget} reps"
                 setCurrentExerciseForWear(currentEx)
             }
         }
@@ -419,6 +475,9 @@ class CalisthenicsViewModel(application: Application) : AndroidViewModel(applica
             dao.insertExerciseLog(log)
             
             advanceWorkoutState(exercise.id, setNumber)
+            if (_nextActionText.value != "Allenamento Completato!") {
+                setTimer(exercise.restTimeSeconds)
+            }
 
             // Aggiornamento progressione
             var needsUpdate = false
@@ -490,7 +549,8 @@ class CalisthenicsViewModel(application: Application) : AndroidViewModel(applica
         weightTarget: Float,
         restTimeSeconds: Int,
         orderIndex: Int = 0,
-        muscleGroup: String = ""
+        muscleGroup: String = "",
+        notes: String = ""
     ) {
         viewModelScope.launch {
             val exercise = WorkoutExercise(
@@ -501,7 +561,8 @@ class CalisthenicsViewModel(application: Application) : AndroidViewModel(applica
                 weightTarget = weightTarget,
                 restTimeSeconds = restTimeSeconds,
                 orderIndex = orderIndex,
-                muscleGroup = muscleGroup
+                muscleGroup = muscleGroup,
+                notes = notes
             )
             repository.insertExercise(exercise)
         }
@@ -580,4 +641,15 @@ class CalisthenicsViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    fun insertSavedExercise(name: String, muscleGroup: String, notes: String = "") { 
+        viewModelScope.launch { 
+            repository.insertSavedExercise(com.example.calisthenicsapp.data.entities.SavedExercise(name, muscleGroup, notes)) 
+        } 
+    }
+
+    fun updateSavedExercise(exercise: com.example.calisthenicsapp.data.entities.SavedExercise) {
+        viewModelScope.launch {
+            repository.updateSavedExercise(exercise)
+        }
+    }
 }
